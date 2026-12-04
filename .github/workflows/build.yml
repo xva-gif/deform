@@ -1,0 +1,52 @@
+
+name: Build Deform
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, extra: "" }
+          - { name: macos, os: macos-latest, extra: '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' }
+          - { name: linux, os: ubuntu-latest, extra: "" }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux dependencies
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "${{ matrix.extra }}"
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 2
+
+      - name: Sign ad-hoc (macOS)
+        if: matrix.name == 'macos'
+        run: |
+          codesign --force --deep -s - build/Deform_artefacts/Release/VST3/Deform.vst3
+          codesign --force --deep -s - build/Deform_artefacts/Release/AU/Deform.component
+
+      - name: Upload VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: Deform-${{ matrix.name }}-VST3
+          path: build/Deform_artefacts/Release/VST3/Deform.vst3
+
+      - name: Upload Audio Unit (.component)
+        if: matrix.name == 'macos'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Deform-macos-AU-component
+          path: build/Deform_artefacts/Release/AU/Deform.component
